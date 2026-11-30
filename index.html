@@ -158,12 +158,8 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 <div class="bar">
   <div class="brand">tjdb console</div>
   <div class="field grow"><label for="base">API address</label><input id="base" class="code" value="https://db.tjdb.online" spellcheck="false"></div>
-  <div class="field"><label for="mode">Mode</label><select id="mode"><option value="direct">Run in browser</option><option value="curl">Build curl commands</option></select></div>
   <div class="field grow" id="token-field"><label for="token">Admin token</label><input id="token" class="code" type="password" autocomplete="off" spellcheck="false"></div>
   <button class="btn primary" id="connect">Connect</button>
-  <button class="btn primary" id="load" type="button">Load dump file</button>
-  <button class="btn" id="dumpcmd" type="button">Copy dump command</button>
-  <input type="file" id="file" accept=".json,application/json" hidden>
 </div>
 
 <div class="shell">
@@ -208,7 +204,7 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
     <section id="v-console" hidden>
       <h2>Request console</h2>
-      <p class="lede">Call any route directly. The matching curl command appears in the strip at the bottom of the page.</p>
+      <p class="lede">Call any route directly. A matching curl command is available in the request log below.</p>
       <div class="panel">
         <div class="form">
           <div class="field"><label for="c-method">Method</label><select id="c-method"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></div>
@@ -239,8 +235,7 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const S = { map: null, dump: null };
-const direct = () => $("#mode").value === "direct";
-const ask = (m) => !direct() || confirm(m);
+const ask = (m) => confirm(m);
 
 try {
   const saved = sessionStorage.getItem("tjdb-token");
@@ -262,11 +257,6 @@ function showLog(method, url, body, res) {
 }
 
 async function call(method, path, body) {
-  if (!direct()) {
-    $("#log-status").textContent = "Command ready. Run it in your terminal.";
-    $("#log-curl").textContent = curlOf(method, "$API" + path, body);
-    return { ok: true, status: 0, text: "", data: null, ms: 0, curlOnly: true };
-  }
   const base = $("#base").value.trim().replace(/\/+$/, "");
   const token = $("#token").value.trim();
   const url = base + path;
@@ -282,7 +272,7 @@ async function call(method, path, body) {
     try { data = JSON.parse(text); } catch (e) {}
     res = { ok: r.ok, status: r.status, text, data, ms: 0 };
   } catch (e) {
-    res.text = "The browser blocked the request. The API must answer OPTIONS requests and send Access-Control-Allow-Origin: " + location.origin + " for this page to call it. Until the server does that, use Build curl commands mode.";
+    res.text = "The browser blocked the request. The API must answer OPTIONS requests and send Access-Control-Allow-Origin: " + location.origin + " for this page to call it. Check the API CORS configuration and browser console for details.";
   }
   res.ms = Math.round(performance.now() - started);
   showLog(method, url, body, res);
@@ -416,19 +406,16 @@ async function act(kind, d) {
     const name = $("#n-schema").value.trim();
     if (!name) { alert("Enter a schema name."); return; }
     const r = await call("POST", "/admin/create-schema", { schema_name: name });
-    if (r.curlOnly) return;
     if (!r.ok) return fail(r, "Creating the schema");
   }
   if (kind === "dropschema") {
     if (!ask(`Drop schema "${d.s}"? This cannot be undone.`)) return;
     const r = await call("POST", "/admin/drop-schema", { schema_name: d.s });
-    if (r.curlOnly) return;
     if (!r.ok) return fail(r, "Dropping the schema");
   }
   if (kind === "dropfn") {
     if (!ask(`Drop function ${d.s}.${d.f}(${d.args})? This cannot be undone.`)) return;
     const r = await call("POST", "/admin/drop-function", { schema_name: d.s, function_name: d.f, identity_arguments: d.args });
-    if (r.curlOnly) return;
     if (!r.ok) return fail(r, "Dropping the function");
   }
   if (kind === "delroute") {
@@ -438,7 +425,6 @@ async function act(kind, d) {
       : `Delete the route ${d.m} ${d.p}? The function stays in the database.`;
     if (!ask(msg)) return;
     const r = await call("POST", "/admin/endpoints/delete", { path: d.p, method: d.m });
-    if (r.curlOnly) return;
     if (!r.ok) return fail(r, "Deleting the route");
   }
   await refresh();
@@ -460,7 +446,6 @@ async function saveEndpoint() {
   const existing = (S.dump?.routes || []).some((r) => r.path === payload.path && r.method === payload.method);
   if (existing && !ask(`${payload.method} ${payload.path} already exists. Replace it?`)) return;
   const r = await call("POST", "/admin/endpoints", payload);
-  if (r.curlOnly) return;
     if (!r.ok) return fail(r, "Saving the endpoint");
   await refresh();
   resetForm();
@@ -477,11 +462,6 @@ async function sendConsole() {
   }
   $("#c-out").textContent = "Sending…";
   const r = await call(method, path, body);
-  if (r.curlOnly) {
-    $("#c-meta").textContent = "";
-    $("#c-out").textContent = "Command ready in the strip at the bottom of the page. Run it in your terminal.";
-    return;
-  }
   $("#c-meta").innerHTML = `<span class="${r.ok ? "ok" : "bad"}">${r.status || "no response"}</span> in ${r.ms} ms`;
   $("#c-out").textContent = r.data !== null ? JSON.stringify(r.data, null, 2) : r.text;
 }
@@ -508,15 +488,6 @@ function deriveMap(d) {
     schemas,
     routes_without_function: routes.filter((r) => !known.has((r.schema_name || "public") + "." + r.function_name))
   };
-}
-
-function setMode() {
-  const live = direct();
-  $("#token-field").hidden = !live;
-  $("#connect").hidden = !live;
-  $("#load").hidden = live;
-  $("#dumpcmd").hidden = live;
-  $("#setup").textContent = live ? "" : `Set once in your shell: export API=${$("#base").value.trim().replace(/\/+$/, "")}  and  export ADMIN_TOKEN=your-token`;
 }
 
 function show(view) {
@@ -575,33 +546,7 @@ $("#copy-curl").addEventListener("click", async () => {
   } catch (e) {}
 });
 
-$("#mode").addEventListener("change", setMode);
-$("#base").addEventListener("input", setMode);
-$("#load").addEventListener("click", () => $("#file").click());
 
-$("#file").addEventListener("change", async (e) => {
-  const f = e.target.files[0];
-  if (!f) return;
-  try {
-    const d = JSON.parse(await f.text());
-    if (!d.routes || !d.functions) throw new Error("not a dump");
-    S.dump = d;
-    S.map = deriveMap(d);
-    renderAll();
-  } catch (err) {
-    alert("That file is not an inspect-all dump. Create one with the Copy dump command button.");
-  }
-  e.target.value = "";
-});
-
-$("#dumpcmd").addEventListener("click", async () => {
-  const cmd = curlOf("POST", "$API/admin/inspect-all", {}) + " > full_dump.json";
-  $("#log-curl").textContent = cmd;
-  $("#log-status").textContent = "Run this, then load full_dump.json.";
-  try { await navigator.clipboard.writeText(cmd); } catch (e) {}
-});
-
-setMode();
 resetForm();
 </script>
 </body>
