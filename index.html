@@ -158,7 +158,7 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 <div class="bar">
   <div class="brand">tjdb console</div>
   <div class="field grow"><label for="base">API address</label><input id="base" class="code" value="https://db.tjdb.online" spellcheck="false"></div>
-  <div class="field"><label for="mode">Mode</label><select id="mode"><option value="curl">Build curl commands</option><option value="direct">Run in browser</option></select></div>
+  <div class="field"><label for="mode">Mode</label><select id="mode"><option value="direct">Run in browser</option><option value="curl">Build curl commands</option></select></div>
   <div class="field grow" id="token-field"><label for="token">Admin token</label><input id="token" class="code" type="password" autocomplete="off" spellcheck="false"></div>
   <button class="btn primary" id="connect">Connect</button>
   <button class="btn primary" id="load" type="button">Load dump file</button>
@@ -282,7 +282,7 @@ async function call(method, path, body) {
     try { data = JSON.parse(text); } catch (e) {}
     res = { ok: r.ok, status: r.status, text, data, ms: 0 };
   } catch (e) {
-    res.text = "The request never reached the server. If the browser console mentions CORS, open this page from the same origin as the API or add CORS headers to the server.";
+    res.text = "The browser blocked the request. The API must answer OPTIONS requests and send Access-Control-Allow-Origin: " + location.origin + " for this page to call it. Until the server does that, use Build curl commands mode.";
   }
   res.ms = Math.round(performance.now() - started);
   showLog(method, url, body, res);
@@ -295,12 +295,10 @@ function fail(res, what) {
 }
 
 async function refresh() {
-  const m = await call("POST", "/admin/map", {});
-  if (!m.ok) { fail(m, "Loading the schema map"); return false; }
   const d = await call("POST", "/admin/inspect-all", {});
-  if (!d.ok) { fail(d, "Loading the database dump"); return false; }
-  S.map = m.data;
+  if (!d.ok || !d.data) { fail(d, "Loading the database map"); return false; }
   S.dump = d.data;
+  S.map = deriveMap(d.data);
   renderAll();
   return true;
 }
@@ -349,7 +347,8 @@ function renderMap() {
 
 function renderEndpoints() {
   const rows = (S.dump.routes || []).map((r) => `<tr><td class="mono">${esc(r.method)}</td><td class="mono">${esc(r.path)}</td><td class="mono">${esc(r.schema_name)}.${esc(r.function_name)}</td>
-    <td><div class="acts"><button class="btn small" data-a="edit" data-s="${esc(r.schema_name)}" data-f="${esc(r.function_name)}" data-p="${esc(r.path)}" data-m="${esc(r.method)}">Edit</button>
+    <td><div class="acts"><button class="btn small" data-a="try" data-p="${esc(r.path)}" data-m="${esc(r.method)}">Try</button>
+    <button class="btn small" data-a="edit" data-s="${esc(r.schema_name)}" data-f="${esc(r.function_name)}" data-p="${esc(r.path)}" data-m="${esc(r.method)}">Edit</button>
     <button class="btn small danger" data-a="delroute" data-p="${esc(r.path)}" data-m="${esc(r.method)}">Delete route</button></div></td></tr>`).join("");
   $("#endpoint-body").innerHTML = `<div class="panel"><table><thead><tr><th>Method</th><th>Path</th><th>Runs</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -400,6 +399,13 @@ function resetForm() {
 }
 
 async function act(kind, d) {
+  if (kind === "try") {
+    $("#c-path").value = d.p;
+    $("#c-method").value = d.m;
+    show("console");
+    $("#c-body").focus();
+    return;
+  }
   if (kind === "edit") {
     const routes = routesOf(d.s, d.f);
     const first = routes[0];
