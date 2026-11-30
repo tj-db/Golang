@@ -139,6 +139,7 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .strip .head { display: flex; gap: 12px; align-items: center; font-size: 13px; }
 .strip .head .btn { background: transparent; color: var(--strip-ink); border-color: #4a5b6c; }
+.strip .setup { color: #9fb3c6; font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
 .strip pre { margin: 6px 0 0; max-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #fff; }
 @media (max-width: 760px) {
   .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -157,8 +158,12 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 <div class="bar">
   <div class="brand">tjdb console</div>
   <div class="field grow"><label for="base">API address</label><input id="base" class="code" value="https://db.tjdb.online" spellcheck="false"></div>
-  <div class="field grow"><label for="token">Admin token</label><input id="token" class="code" type="password" autocomplete="off" spellcheck="false"></div>
+  <div class="field"><label for="mode">Mode</label><select id="mode"><option value="curl">Build curl commands</option><option value="direct">Run in browser</option></select></div>
+  <div class="field grow" id="token-field"><label for="token">Admin token</label><input id="token" class="code" type="password" autocomplete="off" spellcheck="false"></div>
   <button class="btn primary" id="connect">Connect</button>
+  <button class="btn primary" id="load" type="button">Load dump file</button>
+  <button class="btn" id="dumpcmd" type="button">Copy dump command</button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
 </div>
 
 <div class="shell">
@@ -173,13 +178,13 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     <section id="v-map">
       <h2>Schemas and functions</h2>
       <p class="lede">Every function in the database and the routes that point at it. A function can only be dropped after its routes are removed.</p>
-      <div id="map-body"><div class="empty">Enter your admin token and select Connect.</div></div>
+      <div id="map-body"><div class="empty">Load your dump file or connect to begin.</div></div>
     </section>
 
     <section id="v-endpoints" hidden>
       <h2>Endpoints</h2>
       <p class="lede">An endpoint is a route plus the function it runs. Saving with an existing path and method replaces both the route and the function.</p>
-      <div id="endpoint-body"><div class="empty">Enter your admin token and select Connect.</div></div>
+      <div id="endpoint-body"><div class="empty">Load your dump file or connect to begin.</div></div>
       <div class="panel">
         <header><strong id="form-title">Create or replace an endpoint</strong><button class="btn small push" id="form-reset" type="button">Clear form</button></header>
         <div class="form">
@@ -198,7 +203,7 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
       <h2>Tables</h2>
       <p class="lede">Columns, constraints and indexes for every table outside the system schemas.</p>
       <p><button class="btn" id="download" type="button">Download full dump</button></p>
-      <div id="table-body"><div class="empty">Enter your admin token and select Connect.</div></div>
+      <div id="table-body"><div class="empty">Load your dump file or connect to begin.</div></div>
     </section>
 
     <section id="v-console" hidden>
@@ -226,6 +231,7 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     <span id="log-status">none yet</span>
     <button class="btn small" id="copy-curl" type="button">Copy curl</button>
   </div>
+  <div class="setup mono" id="setup"></div>
   <pre class="mono" id="log-curl">Requests you make here show up as curl commands.</pre>
 </footer>
 
@@ -233,6 +239,8 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const S = { map: null, dump: null };
+const direct = () => $("#mode").value === "direct";
+const ask = (m) => !direct() || confirm(m);
 
 try {
   const saved = sessionStorage.getItem("tjdb-token");
@@ -254,6 +262,11 @@ function showLog(method, url, body, res) {
 }
 
 async function call(method, path, body) {
+  if (!direct()) {
+    $("#log-status").textContent = "Command ready. Run it in your terminal.";
+    $("#log-curl").textContent = curlOf(method, "$API" + path, body);
+    return { ok: true, status: 0, text: "", data: null, ms: 0, curlOnly: true };
+  }
   const base = $("#base").value.trim().replace(/\/+$/, "");
   const token = $("#token").value.trim();
   const url = base + path;
@@ -397,16 +410,19 @@ async function act(kind, d) {
     const name = $("#n-schema").value.trim();
     if (!name) { alert("Enter a schema name."); return; }
     const r = await call("POST", "/admin/create-schema", { schema_name: name });
+    if (r.curlOnly) return;
     if (!r.ok) return fail(r, "Creating the schema");
   }
   if (kind === "dropschema") {
-    if (!confirm(`Drop schema "${d.s}"? This cannot be undone.`)) return;
+    if (!ask(`Drop schema "${d.s}"? This cannot be undone.`)) return;
     const r = await call("POST", "/admin/drop-schema", { schema_name: d.s });
+    if (r.curlOnly) return;
     if (!r.ok) return fail(r, "Dropping the schema");
   }
   if (kind === "dropfn") {
-    if (!confirm(`Drop function ${d.s}.${d.f}(${d.args})? This cannot be undone.`)) return;
+    if (!ask(`Drop function ${d.s}.${d.f}(${d.args})? This cannot be undone.`)) return;
     const r = await call("POST", "/admin/drop-function", { schema_name: d.s, function_name: d.f, identity_arguments: d.args });
+    if (r.curlOnly) return;
     if (!r.ok) return fail(r, "Dropping the function");
   }
   if (kind === "delroute") {
@@ -414,8 +430,9 @@ async function act(kind, d) {
     const msg = system
       ? `${d.m} ${d.p} is one of the admin routes this console depends on. Delete it anyway?`
       : `Delete the route ${d.m} ${d.p}? The function stays in the database.`;
-    if (!confirm(msg)) return;
+    if (!ask(msg)) return;
     const r = await call("POST", "/admin/endpoints/delete", { path: d.p, method: d.m });
+    if (r.curlOnly) return;
     if (!r.ok) return fail(r, "Deleting the route");
   }
   await refresh();
@@ -435,9 +452,10 @@ async function saveEndpoint() {
     return;
   }
   const existing = (S.dump?.routes || []).some((r) => r.path === payload.path && r.method === payload.method);
-  if (existing && !confirm(`${payload.method} ${payload.path} already exists. Replace it?`)) return;
+  if (existing && !ask(`${payload.method} ${payload.path} already exists. Replace it?`)) return;
   const r = await call("POST", "/admin/endpoints", payload);
-  if (!r.ok) return fail(r, "Saving the endpoint");
+  if (r.curlOnly) return;
+    if (!r.ok) return fail(r, "Saving the endpoint");
   await refresh();
   resetForm();
 }
@@ -453,8 +471,46 @@ async function sendConsole() {
   }
   $("#c-out").textContent = "Sending…";
   const r = await call(method, path, body);
+  if (r.curlOnly) {
+    $("#c-meta").textContent = "";
+    $("#c-out").textContent = "Command ready in the strip at the bottom of the page. Run it in your terminal.";
+    return;
+  }
   $("#c-meta").innerHTML = `<span class="${r.ok ? "ok" : "bad"}">${r.status || "no response"}</span> in ${r.ms} ms`;
   $("#c-out").textContent = r.data !== null ? JSON.stringify(r.data, null, 2) : r.text;
+}
+
+function deriveMap(d) {
+  const routes = d.routes || [];
+  const fns = d.functions || [];
+  const schemas = {};
+  for (const t of d.tables || []) schemas[t.schema] = schemas[t.schema] || [];
+  for (const f of fns) {
+    const head = f.definition.match(/FUNCTION\s+[^(]+\((.*?)\)\s+RETURNS\s+(.+?)\s+LANGUAGE\s+(\w+)/s);
+    schemas[f.schema] = schemas[f.schema] || [];
+    schemas[f.schema].push({
+      function_name: f.name,
+      identity_arguments: head ? head[1] : "p_input jsonb",
+      returns: head ? head[2] : "jsonb",
+      language: head ? head[3] : "sql",
+      routes: routes.filter((r) => (r.schema_name || "public") === f.schema && r.function_name === f.name).map((r) => ({ method: r.method, path: r.path }))
+    });
+  }
+  const known = new Set(fns.map((f) => f.schema + "." + f.name));
+  return {
+    totals: { schemas: Object.keys(schemas).length, functions: fns.length, routes: routes.length },
+    schemas,
+    routes_without_function: routes.filter((r) => !known.has((r.schema_name || "public") + "." + r.function_name))
+  };
+}
+
+function setMode() {
+  const live = direct();
+  $("#token-field").hidden = !live;
+  $("#connect").hidden = !live;
+  $("#load").hidden = live;
+  $("#dumpcmd").hidden = live;
+  $("#setup").textContent = live ? "" : `Set once in your shell: export API=${$("#base").value.trim().replace(/\/+$/, "")}  and  export ADMIN_TOKEN=your-token`;
 }
 
 function show(view) {
@@ -513,6 +569,33 @@ $("#copy-curl").addEventListener("click", async () => {
   } catch (e) {}
 });
 
+$("#mode").addEventListener("change", setMode);
+$("#base").addEventListener("input", setMode);
+$("#load").addEventListener("click", () => $("#file").click());
+
+$("#file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d.routes || !d.functions) throw new Error("not a dump");
+    S.dump = d;
+    S.map = deriveMap(d);
+    renderAll();
+  } catch (err) {
+    alert("That file is not an inspect-all dump. Create one with the Copy dump command button.");
+  }
+  e.target.value = "";
+});
+
+$("#dumpcmd").addEventListener("click", async () => {
+  const cmd = curlOf("POST", "$API/admin/inspect-all", {}) + " > full_dump.json";
+  $("#log-curl").textContent = cmd;
+  $("#log-status").textContent = "Run this, then load full_dump.json.";
+  try { await navigator.clipboard.writeText(cmd); } catch (e) {}
+});
+
+setMode();
 resetForm();
 </script>
 </body>
