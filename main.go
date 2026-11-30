@@ -69,6 +69,57 @@ var pathPattern = regexp.MustCompile(
 	`^/[A-Za-z0-9_/-]+$`,
 )
 
+func corsMiddleware(next http.Handler) http.Handler {
+	const allowedOrigin = "https://tj-db.github.io"
+
+	allowedHeaders := map[string]bool{
+		"authorization": true,
+		"content-type":  true,
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin == allowedOrigin {
+			w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
+			w.Header().Add("Vary", "Origin")
+		}
+
+		if r.Method == http.MethodOptions {
+			if origin != allowedOrigin {
+				http.Error(w, "Origin not allowed", http.StatusForbidden)
+				return
+			}
+
+			requestedMethod := strings.ToUpper(strings.TrimSpace(
+				r.Header.Get("Access-Control-Request-Method"),
+			))
+			if requestedMethod == "" || !validMethod(requestedMethod) {
+				http.Error(w, "Requested method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+
+			requestedHeaders := strings.Split(
+				r.Header.Get("Access-Control-Request-Headers"), ",",
+			)
+			for _, header := range requestedHeaders {
+				header = strings.ToLower(strings.TrimSpace(header))
+				if header != "" && !allowedHeaders[header] {
+					http.Error(w, "Requested header not allowed", http.StatusForbidden)
+					return
+				}
+			}
+
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			w.Header().Set("Access-Control-Max-Age", "600")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
 func main() {
 	connStr := os.Getenv("DATABASE_URL")
 	if connStr == "" {
@@ -110,7 +161,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:              serverAddress,
-		Handler:           mux,
+		Handler:           corsMiddleware(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
