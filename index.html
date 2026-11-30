@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tjdb console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #e8edf1;
+  --panel: #f8fafb;
+  --ink: #16212e;
+  --muted: #5b6b7b;
+  --line: #cdd6de;
+  --accent: #0b6e63;
+  --accent-ink: #ffffff;
+  --danger: #b3261e;
+  --strip: #16212e;
+  --strip-ink: #d7e3ee;
+  --ok: #1a7f45;
+  --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10171f;
+    --panel: #17212b;
+    --ink: #e4ecf3;
+    --muted: #93a4b5;
+    --line: #2a3744;
+    --accent: #4cc2b0;
+    --accent-ink: #08201c;
+    --danger: #ff8a80;
+    --strip: #0a0f15;
+    --strip-ink: #c5d3e0;
+    --ok: #5fd08a;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.5 var(--sans);
+  display: flex;
+  flex-direction: column;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  padding: 14px 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.brand { font-weight: 700; font-size: 20px; letter-spacing: -0.02em; margin-right: 12px; align-self: center; }
+.field { display: flex; flex-direction: column; gap: 2px; }
+.field label { font-size: 12px; color: var(--muted); }
+.field input, .field select, .field textarea {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 10px;
+  min-width: 0;
+}
+.bar .grow { flex: 1 1 240px; }
+.mono, code, pre, textarea.code, input.code { font-family: var(--mono); font-size: 13px; }
+.btn {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 7px 14px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
+.btn.small { padding: 3px 10px; font-size: 13px; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.shell { flex: 1; min-height: 0; display: grid; grid-template-columns: 180px 1fr; }
+nav { padding: 16px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+nav button {
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 500;
+}
+nav button[aria-current="page"] { background: var(--panel); color: var(--ink); box-shadow: inset 3px 0 0 var(--accent); }
+main { overflow: auto; padding: 24px; }
+section[hidden] { display: none; }
+h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.015em; }
+h3 { margin: 24px 0 8px; font-size: 16px; }
+.lede { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+.empty { padding: 40px 0; color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 16px; }
+.panel > header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.panel > header strong { font-size: 16px; }
+.panel > header .count { color: var(--muted); font-size: 13px; }
+.panel > header .push { margin-left: auto; }
+.row { display: grid; grid-template-columns: minmax(180px, 1.2fr) 2fr auto; gap: 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
+.row:first-of-type { border-top: 0; }
+.sig { color: var(--muted); font-family: var(--mono); font-size: 12px; display: block; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; background: var(--bg); }
+.chip b { color: var(--accent); font-weight: 500; margin-right: 6px; }
+.acts { display: flex; gap: 6px; justify-content: end; }
+.none { color: var(--muted); font-size: 13px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 16px; border-top: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 500; border-top: 0; }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; padding: 16px; }
+.form .wide { grid-column: 1 / -1; }
+textarea { width: 100%; resize: vertical; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; min-height: 140px; tab-size: 2; }
+.warn { background: color-mix(in srgb, var(--danger) 10%, transparent); border: 1px solid var(--danger); border-radius: 8px; padding: 10px 16px; margin-bottom: 16px; }
+.cols td:nth-child(2) { font-family: var(--mono); font-size: 13px; }
+details { padding: 8px 16px; border-top: 1px solid var(--line); }
+summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.out { margin: 0; padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 120px; max-height: 50vh; overflow: auto; }
+.meta { font-size: 13px; color: var(--muted); }
+.ok { color: var(--ok); }
+.bad { color: var(--danger); }
+.strip {
+  background: var(--strip);
+  color: var(--strip-ink);
+  padding: 10px 20px 12px;
+  border-top: 3px solid var(--accent);
+}
+.strip .head { display: flex; gap: 12px; align-items: center; font-size: 13px; }
+.strip .head .btn { background: transparent; color: var(--strip-ink); border-color: #4a5b6c; }
+.strip pre { margin: 6px 0 0; max-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #fff; }
+@media (max-width: 760px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
+  nav button[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--accent); }
+  .row { grid-template-columns: 1fr; }
+  .acts { justify-content: start; }
+  main { padding: 16px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn { transition: border-color 0.15s; }
+}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="brand">tjdb console</div>
+  <div class="field grow"><label for="base">API address</label><input id="base" class="code" value="https://db.tjdb.online" spellcheck="false"></div>
+  <div class="field grow"><label for="token">Admin token</label><input id="token" class="code" type="password" autocomplete="off" spellcheck="false"></div>
+  <button class="btn primary" id="connect">Connect</button>
+</div>
+
+<div class="shell">
+  <nav aria-label="Sections">
+    <button data-view="map" aria-current="page">Schemas and functions</button>
+    <button data-view="endpoints">Endpoints</button>
+    <button data-view="tables">Tables</button>
+    <button data-view="console">Request console</button>
+  </nav>
+
+  <main>
+    <section id="v-map">
+      <h2>Schemas and functions</h2>
+      <p class="lede">Every function in the database and the routes that point at it. A function can only be dropped after its routes are removed.</p>
+      <div id="map-body"><div class="empty">Enter your admin token and select Connect.</div></div>
+    </section>
+
+    <section id="v-endpoints" hidden>
+      <h2>Endpoints</h2>
+      <p class="lede">An endpoint is a route plus the function it runs. Saving with an existing path and method replaces both the route and the function.</p>
+      <div id="endpoint-body"><div class="empty">Enter your admin token and select Connect.</div></div>
+      <div class="panel">
+        <header><strong id="form-title">Create or replace an endpoint</strong><button class="btn small push" id="form-reset" type="button">Clear form</button></header>
+        <div class="form">
+          <div class="field"><label for="f-path">Path</label><input id="f-path" class="code" placeholder="/project1/example" spellcheck="false"></div>
+          <div class="field"><label for="f-method">Method</label><select id="f-method"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></div>
+          <div class="field"><label for="f-schema">Schema</label><input id="f-schema" class="code" value="public" list="schema-list" spellcheck="false"><datalist id="schema-list"></datalist></div>
+          <div class="field"><label for="f-fn">Function name</label><input id="f-fn" class="code" placeholder="project1_example" spellcheck="false"></div>
+          <div class="field"><label for="f-lang">Language</label><select id="f-lang"><option>sql</option><option>plpgsql</option></select></div>
+          <div class="field wide"><label for="f-body">Function body (receives p_input jsonb, must return jsonb)</label><textarea id="f-body" class="code" spellcheck="false"></textarea></div>
+          <div class="wide"><button class="btn primary" id="form-save" type="button">Save endpoint</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="v-tables" hidden>
+      <h2>Tables</h2>
+      <p class="lede">Columns, constraints and indexes for every table outside the system schemas.</p>
+      <p><button class="btn" id="download" type="button">Download full dump</button></p>
+      <div id="table-body"><div class="empty">Enter your admin token and select Connect.</div></div>
+    </section>
+
+    <section id="v-console" hidden>
+      <h2>Request console</h2>
+      <p class="lede">Call any route directly. The matching curl command appears in the strip at the bottom of the page.</p>
+      <div class="panel">
+        <div class="form">
+          <div class="field"><label for="c-method">Method</label><select id="c-method"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></div>
+          <div class="field" style="grid-column: span 2"><label for="c-path">Path</label><input id="c-path" class="code" list="route-list" placeholder="/project1/find" spellcheck="false"><datalist id="route-list"></datalist></div>
+          <div class="field wide"><label for="c-body">JSON body</label><textarea id="c-body" class="code" spellcheck="false">{}</textarea></div>
+          <div class="wide"><button class="btn primary" id="c-send" type="button">Send request</button></div>
+        </div>
+      </div>
+      <div class="panel">
+        <header><strong>Response</strong><span class="meta" id="c-meta"></span></header>
+        <pre class="out mono" id="c-out">Nothing sent yet.</pre>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="strip">
+  <div class="head">
+    <strong>Last request</strong>
+    <span id="log-status">none yet</span>
+    <button class="btn small" id="copy-curl" type="button">Copy curl</button>
+  </div>
+  <pre class="mono" id="log-curl">Requests you make here show up as curl commands.</pre>
+</footer>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const S = { map: null, dump: null };
+
+try {
+  const saved = sessionStorage.getItem("tjdb-token");
+  if (saved) $("#token").value = saved;
+} catch (e) {}
+
+function curlOf(method, url, body) {
+  let c = `curl -sS -X ${method} "${url}" \\\n  -H "Authorization: Bearer $ADMIN_TOKEN"`;
+  if (body !== undefined) {
+    c += ` \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(body).replace(/'/g, "'\\''")}'`;
+  }
+  return c;
+}
+
+function showLog(method, url, body, res) {
+  const cls = res.ok ? "ok" : "bad";
+  $("#log-status").innerHTML = `<span class="${cls}">${res.status || "no response"}</span> ${esc(method)} ${esc(url.replace(/^https?:\/\/[^/]+/, ""))} in ${res.ms} ms`;
+  $("#log-curl").textContent = curlOf(method, url, body);
+}
+
+async function call(method, path, body) {
+  const base = $("#base").value.trim().replace(/\/+$/, "");
+  const token = $("#token").value.trim();
+  const url = base + path;
+  const hasBody = body !== undefined;
+  const started = performance.now();
+  let res = { ok: false, status: 0, text: "", data: null, ms: 0 };
+  try {
+    const headers = { Authorization: "Bearer " + token };
+    if (hasBody) headers["Content-Type"] = "application/json";
+    const r = await fetch(url, { method, headers, body: hasBody ? JSON.stringify(body) : undefined });
+    const text = await r.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) {}
+    res = { ok: r.ok, status: r.status, text, data, ms: 0 };
+  } catch (e) {
+    res.text = "The request never reached the server. If the browser console mentions CORS, open this page from the same origin as the API or add CORS headers to the server.";
+  }
+  res.ms = Math.round(performance.now() - started);
+  showLog(method, url, body, res);
+  return res;
+}
+
+function fail(res, what) {
+  const detail = res.status === 401 ? "The admin token was rejected." : res.text.trim() || "Unknown error.";
+  alert(`${what} failed (${res.status || "no response"}).\n\n${detail}`);
+}
+
+async function refresh() {
+  const m = await call("POST", "/admin/map", {});
+  if (!m.ok) { fail(m, "Loading the schema map"); return false; }
+  const d = await call("POST", "/admin/inspect-all", {});
+  if (!d.ok) { fail(d, "Loading the database dump"); return false; }
+  S.map = m.data;
+  S.dump = d.data;
+  renderAll();
+  return true;
+}
+
+function routesOf(schema, fn) {
+  return (S.dump.routes || []).filter((r) => (r.schema_name || "public") === schema && r.function_name === fn);
+}
+
+function renderAll() {
+  renderMap();
+  renderEndpoints();
+  renderTables();
+  const schemas = Object.keys(S.map.schemas).sort();
+  $("#schema-list").innerHTML = schemas.map((s) => `<option value="${esc(s)}">`).join("");
+  $("#route-list").innerHTML = (S.dump.routes || []).map((r) => `<option value="${esc(r.path)}">${esc(r.method)}</option>`).join("");
+}
+
+function renderMap() {
+  const t = S.map.totals;
+  const entries = Object.entries(S.map.schemas).sort(([a], [b]) => (a === "public" ? -1 : b === "public" ? 1 : a.localeCompare(b)));
+  let html = `<p class="meta">${t.schemas} schemas, ${t.functions} functions, ${t.routes} routes</p>`;
+  const orphans = S.map.routes_without_function || [];
+  if (orphans.length) {
+    html += `<div class="warn"><strong>Routes with no function.</strong> ${orphans.map((o) => `<span class="chip">${esc(o.method)} ${esc(o.path)}</span>`).join(" ")}</div>`;
+  }
+  for (const [schema, fns] of entries) {
+    const protectedSchema = schema === "public";
+    html += `<div class="panel"><header><strong class="mono">${esc(schema)}</strong><span class="count">${fns.length} functions</span>
+      <button class="btn small danger push" data-a="dropschema" data-s="${esc(schema)}" ${protectedSchema || fns.length ? "disabled" : ""}>Drop schema</button></header>`;
+    if (!fns.length) html += `<div class="row"><span class="none">No functions in this schema.</span></div>`;
+    for (const f of fns) {
+      const chips = f.routes.map((r) => `<span class="chip"><b>${esc(r.method)}</b>${esc(r.path)}</span>`).join("");
+      const locked = f.routes.length > 0 || f.function_name.toLowerCase().startsWith("admin_");
+      const why = f.routes.length ? "Remove its routes first" : "Protected administrative function";
+      html += `<div class="row"><div><strong>${esc(f.function_name)}</strong><span class="sig">(${esc(f.identity_arguments)}) returns ${esc(f.returns)}, ${esc(f.language)}</span></div>
+        <div class="chips">${chips || '<span class="none">No routes</span>'}</div>
+        <div class="acts"><button class="btn small" data-a="edit" data-s="${esc(schema)}" data-f="${esc(f.function_name)}">Edit</button>
+        <button class="btn small danger" data-a="dropfn" data-s="${esc(schema)}" data-f="${esc(f.function_name)}" data-args="${esc(f.identity_arguments)}" ${locked ? `disabled title="${why}"` : ""}>Drop</button></div></div>`;
+    }
+    html += `</div>`;
+  }
+  html += `<h3>New schema</h3><div class="panel"><div class="form"><div class="field"><label for="n-schema">Schema name</label><input id="n-schema" class="code" placeholder="project_two" spellcheck="false"></div>
+    <div class="field" style="justify-content:end"><button class="btn primary" data-a="newschema">Create schema</button></div></div></div>`;
+  $("#map-body").innerHTML = html;
+}
+
+function renderEndpoints() {
+  const rows = (S.dump.routes || []).map((r) => `<tr><td class="mono">${esc(r.method)}</td><td class="mono">${esc(r.path)}</td><td class="mono">${esc(r.schema_name)}.${esc(r.function_name)}</td>
+    <td><div class="acts"><button class="btn small" data-a="edit" data-s="${esc(r.schema_name)}" data-f="${esc(r.function_name)}" data-p="${esc(r.path)}" data-m="${esc(r.method)}">Edit</button>
+    <button class="btn small danger" data-a="delroute" data-p="${esc(r.path)}" data-m="${esc(r.method)}">Delete route</button></div></td></tr>`).join("");
+  $("#endpoint-body").innerHTML = `<div class="panel"><table><thead><tr><th>Method</th><th>Path</th><th>Runs</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderTables() {
+  const tables = S.dump.tables || [];
+  if (!tables.length) { $("#table-body").innerHTML = `<div class="empty">No tables found.</div>`; return; }
+  $("#table-body").innerHTML = tables.map((t) => {
+    const cols = t.columns.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.type)}</td><td>${c.not_null ? "required" : "optional"}</td><td class="mono">${esc(c.default ?? "")}</td></tr>`).join("");
+    const extra = [...(t.constraints || []), ...(t.indexes || [])];
+    return `<div class="panel"><header><strong class="mono">${esc(t.schema)}.${esc(t.name)}</strong><span class="count">${t.columns.length} columns</span></header>
+      <table class="cols"><thead><tr><th>Column</th><th>Type</th><th>Value</th><th>Default</th></tr></thead><tbody>${cols}</tbody></table>
+      ${extra.length ? `<details><summary>Constraints and indexes</summary><pre class="mono">${esc(extra.join("\n"))}</pre></details>` : ""}</div>`;
+  }).join("");
+}
+
+function parseFunction(schema, name) {
+  const f = (S.dump.functions || []).find((x) => x.schema === schema && x.name === name);
+  if (!f) return null;
+  const body = f.definition.match(/\bAS (\$\w*\$)([\s\S]*)\1\s*$/);
+  const lang = f.definition.match(/LANGUAGE (\w+)/);
+  return { body: body ? body[2].trim() : "", language: lang ? lang[1] : "sql" };
+}
+
+function loadForm(schema, name, path, method) {
+  const parsed = parseFunction(schema, name);
+  $("#f-schema").value = schema;
+  $("#f-fn").value = name;
+  $("#f-path").value = path || "";
+  if (method) $("#f-method").value = method;
+  if (parsed) {
+    $("#f-body").value = parsed.body;
+    $("#f-lang").value = parsed.language === "plpgsql" ? "plpgsql" : "sql";
+  }
+  $("#form-title").textContent = `Editing ${schema}.${name}`;
+  show("endpoints");
+  $("#f-body").scrollIntoView({ block: "center" });
+}
+
+function resetForm() {
+  $("#f-path").value = "";
+  $("#f-method").value = "POST";
+  $("#f-schema").value = "public";
+  $("#f-fn").value = "";
+  $("#f-lang").value = "sql";
+  $("#f-body").value = "SELECT jsonb_build_object('ok', true, 'input', p_input)";
+  $("#form-title").textContent = "Create or replace an endpoint";
+}
+
+async function act(kind, d) {
+  if (kind === "edit") {
+    const routes = routesOf(d.s, d.f);
+    const first = routes[0];
+    loadForm(d.s, d.f, d.p || (first && first.path), d.m || (first && first.method));
+    return;
+  }
+  if (kind === "newschema") {
+    const name = $("#n-schema").value.trim();
+    if (!name) { alert("Enter a schema name."); return; }
+    const r = await call("POST", "/admin/create-schema", { schema_name: name });
+    if (!r.ok) return fail(r, "Creating the schema");
+  }
+  if (kind === "dropschema") {
+    if (!confirm(`Drop schema "${d.s}"? This cannot be undone.`)) return;
+    const r = await call("POST", "/admin/drop-schema", { schema_name: d.s });
+    if (!r.ok) return fail(r, "Dropping the schema");
+  }
+  if (kind === "dropfn") {
+    if (!confirm(`Drop function ${d.s}.${d.f}(${d.args})? This cannot be undone.`)) return;
+    const r = await call("POST", "/admin/drop-function", { schema_name: d.s, function_name: d.f, identity_arguments: d.args });
+    if (!r.ok) return fail(r, "Dropping the function");
+  }
+  if (kind === "delroute") {
+    const system = d.p.startsWith("/admin/");
+    const msg = system
+      ? `${d.m} ${d.p} is one of the admin routes this console depends on. Delete it anyway?`
+      : `Delete the route ${d.m} ${d.p}? The function stays in the database.`;
+    if (!confirm(msg)) return;
+    const r = await call("POST", "/admin/endpoints/delete", { path: d.p, method: d.m });
+    if (!r.ok) return fail(r, "Deleting the route");
+  }
+  await refresh();
+}
+
+async function saveEndpoint() {
+  const payload = {
+    path: $("#f-path").value.trim(),
+    method: $("#f-method").value,
+    schema_name: $("#f-schema").value.trim() || "public",
+    function_name: $("#f-fn").value.trim(),
+    function_body: $("#f-body").value,
+    language: $("#f-lang").value
+  };
+  if (!payload.path || !payload.function_name || !payload.function_body.trim()) {
+    alert("Path, function name and function body are required.");
+    return;
+  }
+  const existing = (S.dump?.routes || []).some((r) => r.path === payload.path && r.method === payload.method);
+  if (existing && !confirm(`${payload.method} ${payload.path} already exists. Replace it?`)) return;
+  const r = await call("POST", "/admin/endpoints", payload);
+  if (!r.ok) return fail(r, "Saving the endpoint");
+  await refresh();
+  resetForm();
+}
+
+async function sendConsole() {
+  const method = $("#c-method").value;
+  const path = $("#c-path").value.trim();
+  if (!path.startsWith("/")) { alert("The path must start with /."); return; }
+  const raw = $("#c-body").value.trim();
+  let body;
+  if (raw && method !== "GET") {
+    try { body = JSON.parse(raw); } catch (e) { alert("The body is not valid JSON."); return; }
+  }
+  $("#c-out").textContent = "Sending…";
+  const r = await call(method, path, body);
+  $("#c-meta").innerHTML = `<span class="${r.ok ? "ok" : "bad"}">${r.status || "no response"}</span> in ${r.ms} ms`;
+  $("#c-out").textContent = r.data !== null ? JSON.stringify(r.data, null, 2) : r.text;
+}
+
+function show(view) {
+  document.querySelectorAll("main section").forEach((s) => { s.hidden = s.id !== "v-" + view; });
+  document.querySelectorAll("nav button").forEach((b) => {
+    if (b.dataset.view === view) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+}
+
+document.querySelector("nav").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-view]");
+  if (b) show(b.dataset.view);
+});
+
+document.querySelector("main").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-a]");
+  if (b && !b.disabled) act(b.dataset.a, b.dataset);
+});
+
+$("#connect").addEventListener("click", async () => {
+  const token = $("#token").value.trim();
+  if (!token) { alert("Enter the admin token first."); return; }
+  try { sessionStorage.setItem("tjdb-token", token); } catch (e) {}
+  $("#connect").disabled = true;
+  const ok = await refresh();
+  $("#connect").disabled = false;
+  $("#connect").textContent = ok ? "Reload" : "Connect";
+});
+
+$("#token").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#connect").click(); });
+$("#form-save").addEventListener("click", saveEndpoint);
+$("#form-reset").addEventListener("click", resetForm);
+$("#c-send").addEventListener("click", sendConsole);
+
+$("#c-path").addEventListener("input", () => {
+  const hit = (S.dump?.routes || []).find((r) => r.path === $("#c-path").value.trim());
+  if (hit) $("#c-method").value = hit.method;
+});
+
+$("#download").addEventListener("click", () => {
+  if (!S.dump) { alert("Connect first."); return; }
+  const url = URL.createObjectURL(new Blob([JSON.stringify(S.dump, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "full_dump.json";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+$("#copy-curl").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("#log-curl").textContent);
+    $("#copy-curl").textContent = "Copied";
+    setTimeout(() => { $("#copy-curl").textContent = "Copy curl"; }, 1200);
+  } catch (e) {}
+});
+
+resetForm();
+</script>
+</body>
+</html>
