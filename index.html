@@ -110,7 +110,6 @@ h3 { margin: 24px 0 8px; font-size: 16px; }
 .panel > header .push { margin-left: auto; }
 .row { display: grid; grid-template-columns: minmax(180px, 1.2fr) 2fr auto; gap: 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
 .row:first-of-type { border-top: 0; }
-.row.single { grid-template-columns: 1fr; border-top: 0; }
 .sig { color: var(--muted); font-family: var(--mono); font-size: 12px; display: block; overflow-wrap: anywhere; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; background: var(--bg); }
@@ -207,7 +206,7 @@ details pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
     <section id="v-base" hidden>
       <h2>Base functions</h2>
-      <p class="lede">Routes hardcoded in main.go. They have no row in public.routes, so they never appear in the other views. Each curl uses the API address from the top bar.</p>
+      <p class="lede">Built into main.go, so they do not show up anywhere else.</p>
       <div id="base-body"></div>
     </section>
 
@@ -248,55 +247,27 @@ const ask = (m) => confirm(m);
 
 const BASE = [
   {
-    title: "Create or replace an endpoint",
+    title: "Add endpoint",
     method: "POST",
     path: "/admin/endpoints",
-    auth: true,
-    desc: "Creates or replaces the function, then upserts the route, in one transaction. The schema must already exist. Unknown JSON fields are rejected. Returns 201 on success.",
-    fields: [
-      ["path", "string", "Required. Letters, digits, underscore, slash and hyphen, starting with /"],
-      ["method", "string", "Required. GET, POST, PUT, PATCH or DELETE"],
-      ["schema_name", "string", "Optional. Defaults to public"],
-      ["function_name", "string", "Required. Letters, digits and underscore"],
-      ["function_body", "string", "Required. Up to 64 KB. Receives p_input jsonb and must return jsonb"],
-      ["language", "string", "Optional. sql or plpgsql. Defaults to sql"]
-    ],
     body: {
-      path: "/project1/example",
+      path: "/your/path",
       method: "POST",
       schema_name: "public",
-      function_name: "project1_example",
-      function_body: "SELECT jsonb_build_object('ok', true, 'input', p_input)",
+      function_name: "your_function",
+      function_body: "SELECT p_input",
       language: "sql"
     }
   },
   {
-    title: "Delete a function",
+    title: "Delete function",
     method: "POST",
     path: "/admin/functions/delete",
-    auth: true,
-    desc: "Drops one function with RESTRICT. Refused with 409 if any route still references it or if something depends on it. Names add_route and admin_* are protected. Unknown JSON fields are rejected.",
-    fields: [
-      ["schema_name", "string", "Optional. Defaults to public"],
-      ["function_name", "string", "Required"],
-      ["identity_arguments", "string", "Required. Must match exactly, for example p_input jsonb"]
-    ],
     body: {
       schema_name: "public",
-      function_name: "project1_example",
+      function_name: "your_function",
       identity_arguments: "p_input jsonb"
     }
-  },
-  {
-    title: "Call a registered route",
-    method: "POST",
-    path: "/project1/example",
-    auth: false,
-    desc: "Every route in public.routes is served by the catch-all handler. The JSON body becomes p_input and the function result is returned as JSON. No token is needed unless the path starts with /admin. An empty body is sent as {}.",
-    fields: [
-      ["(body)", "json", "Any valid JSON, up to 1 MB. Passed to the function as p_input"]
-    ],
-    body: {}
   }
 ];
 
@@ -315,22 +286,13 @@ function curlOf(method, url, body) {
 
 function baseCurl(b) {
   const url = $("#base").value.trim().replace(/\/+$/, "") + b.path;
-  let c = `curl -sS -X ${b.method} "${url}"`;
-  if (b.auth) c += ` \\\n  -H "Authorization: Bearer $ADMIN_TOKEN"`;
-  c += ` \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(b.body).replace(/'/g, "'\\''")}'`;
-  return c;
+  return curlOf(b.method, url, b.body);
 }
 
 function renderBase() {
-  $("#base-body").innerHTML = BASE.map((b, i) => {
-    const rows = b.fields.map((f) => `<tr><td>${esc(f[0])}</td><td>${esc(f[1])}</td><td>${esc(f[2])}</td></tr>`).join("");
-    return `<div class="panel"><header><strong>${esc(b.title)}</strong><span class="chip"><b>${esc(b.method)}</b>${esc(b.path)}</span>
-      <span class="count">${b.auth ? "admin token required" : "no token required"}</span>
-      <span class="push acts"><button class="btn small" data-a="basetry" data-i="${i}">Try</button><button class="btn small" data-a="basecopy" data-i="${i}">Copy curl</button></span></header>
-      <div class="row single"><span class="meta">${esc(b.desc)}</span></div>
-      <table class="cols"><thead><tr><th>Field</th><th>Type</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table>
-      <details open><summary>curl</summary><pre class="mono">${esc(baseCurl(b))}</pre></details></div>`;
-  }).join("");
+  $("#base-body").innerHTML = BASE.map((b, i) => `<div class="panel"><header><strong>${esc(b.title)}</strong><span class="chip"><b>${esc(b.method)}</b>${esc(b.path)}</span>
+    <span class="push acts"><button class="btn small" data-a="basetry" data-i="${i}">Try</button><button class="btn small" data-a="basecopy" data-i="${i}">Copy curl</button></span></header>
+    <pre class="mono out">${esc(baseCurl(b))}</pre></div>`).join("");
 }
 
 function showLog(method, url, body, res) {
